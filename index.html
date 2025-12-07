@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CYPRUS LAND ARCHITECT | AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              space: {
+                950: '#020617', // Deepest black/blue
+                900: '#0f172a',
+                800: '#1e293b',
+              },
+              cyan: {
+                400: '#22d3ee',
+                500: '#06b6d4',
+              }
+            },
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+              display: ['Orbitron', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Orbitron:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Babel for in-browser transpilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      body { 
+        font-family: 'Inter', sans-serif; 
+        background-color: #000000; 
+        color: #e2e8f0;
+        overflow-x: hidden;
+      }
+      h1, h2, h3, .brand-font {
+        font-family: 'Orbitron', sans-serif;
+      }
+      /* Custom Scrollbar */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0f172a; 
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #334155; 
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #475569; 
+      }
+      /* Leaflet Dark Mode Filter */
+      .leaflet-layer,
+      .leaflet-control-zoom-in,
+      .leaflet-control-zoom-out,
+      .leaflet-control-attribution {
+        filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+      }
+      /* Custom Icon styles */
+      .custom-div-icon {
+        background: transparent;
+        border: none;
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "@google/genai": "https://esm.sh/@google/genai@0.1.0",
+    "lucide-react": "https://esm.sh/lucide-react@0.294.0",
+    "recharts": "https://esm.sh/recharts@2.10.3",
+    "react-markdown": "https://esm.sh/react-markdown@9.0.1",
+    "remark-gfm": "https://esm.sh/remark-gfm@4.0.0"
+  }
+}
+</script>
+<script>
+    // Polyfill process.env for the browser
+    window.process = {
+        env: {
+            API_KEY: 'AIzaSyA9-1GlVqWqu8oTgc-HtUzbImrJRH-bd0Y' // User should populate this
+        }
+    };
+</script>
+</head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module" data-presets="typescript,react">
+        import React, { useState, useEffect, useRef } from 'react';
+        import ReactDOM from 'react-dom/client';
+        import { GoogleGenAI } from "@google/genai";
+        import { 
+            LayoutGrid, Map, Volume2, VolumeX, Satellite, Radio, Loader2, Database, Bookmark, FileClock,
+            MapPin, Maximize, Layers, ArrowRight,
+            Bot, FileText, Upload, AlertCircle, Building, Car, ArrowLeft, Globe, ShieldCheck, Heart, DollarSign, Save, X, Phone, Mail, TrendingUp, TrendingDown, CheckCircle2
+        } from "lucide-react";
+        import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
+        import ReactMarkdown from "react-markdown";
+        import remarkGfm from "remark-gfm";
+
+        // ------------------------------------------------------------------
+        // TYPES
+        // ------------------------------------------------------------------
+        enum ZoneType {
+            RESIDENTIAL = 'Residential',
+            COMMERCIAL = 'Commercial',
+            TOURIST = 'Tourist',
+            INDUSTRIAL = 'Industrial'
+        }
+
+        // ------------------------------------------------------------------
+        // UTILS: IMAGE
+        // ------------------------------------------------------------------
+        const getPlaceholderImage = (city, type = 'land') => {
+            const cityLower = city.toLowerCase();
+            
+            const images = {
+                nicosia: [
+                'https://images.unsplash.com/photo-1599423300746-b62507ac97f5?q=80&w=1200', // Urban
+                'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?q=80&w=1200', // Luxury house
+                'https://images.unsplash.com/photo-1591474200742-8e512e6f98f8?q=80&w=1200'  // Plot
+                ],
+                limassol: [
+                'https://images.unsplash.com/photo-1544984243-ec57ea16fe25?q=80&w=1200', // Sea view
+                'https://images.unsplash.com/photo-1628153406566-d34fa9693df3?q=80&w=1200', // Modern
+                'https://images.unsplash.com/photo-1605276374104-dee2a0ed3cd6?q=80&w=1200'  // High rise
+                ],
+                paphos: [
+                'https://images.unsplash.com/photo-1580587771525-78b9dba3b91d?q=80&w=1200', // Villa
+                'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=1200', // Mediterranean
+                'https://images.unsplash.com/photo-1600596542815-60c37c6525fa?q=80&w=1200'  // Hills
+                ],
+                larnaca: [
+                'https://images.unsplash.com/photo-1570129477492-45c003edd2be?q=80&w=1200', // Coastal
+                'https://images.unsplash.com/photo-1613490493576-7fde63acd811?q=80&w=1200'  // Palm trees
+                ],
+                famagusta: [
+                'https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1200', // Beach
+                'https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf?q=80&w=1200'  // Summer
+                ]
+            };
+
+            const defaultImages = [
+                'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=1200', // Field
+                'https://images.unsplash.com/photo-1533460004989-b6503e95d6cb?q=80&w=1200'  // Generic land
+            ];
+
+            let selection = defaultImages;
+            if (cityLower.includes('nicosia') || cityLower.includes('lefkosia')) selection = images.nicosia;
+            else if (cityLower.includes('limassol') || cityLower.includes('lemesos')) selection = images.limassol;
+            else if (cityLower.includes('paphos') || cityLower.includes('pafos')) selection = images.paphos;
+            else if (cityLower.includes('larnaca')) selection = images.larnaca;
+            else if (cityLower.includes('famagusta') || cityLower.includes('paralimni') || cityLower.includes('protaras') || cityLower.includes('ayia napa')) selection = images.famagusta;
+
+            return selection[Math.floor(Math.random() * selection.length)];
+        };
+
+        // ------------------------------------------------------------------
+        // UTILS: CALCULATIONS
+        // ------------------------------------------------------------------
+        const CONSTRUCTION_COST_PER_SQM = 1600;
+        const SOFT_COSTS_PERCENTAGE = 0.15;
+        const SALE_PRICE_PER_SQM = {
+            'Nicosia': 2800,
+            'Limassol': 4500,
+            'Larnaca': 3000,
+            'Paphos': 2900,
+            'Famagusta': 2600
+        };
+
+        const calculateFeasibility = (land) => {
+            const maxBuildableArea = land.areaSqm * land.buildingDensity;
+            const maxFootprint = land.areaSqm * land.coverageRatio;
+            const estimatedCommonArea = maxBuildableArea * 0.18; 
+            const netSellableArea = maxBuildableArea - estimatedCommonArea;
+            const avgUnitSize = 95; 
+            const totalUnits = Math.floor(netSellableArea / avgUnitSize);
+            const twoBedCount = Math.floor(totalUnits * 0.6);
+            const threeBedCount = totalUnits - twoBedCount;
+            let regularParking = totalUnits; 
+            let visitorParkingSpaces = totalUnits > 5 ? Math.ceil(totalUnits / 6) : 0;
+            const totalParkingRaw = regularParking + visitorParkingSpaces;
+            const disabledParkingSpaces = Math.ceil(totalParkingRaw * 0.05);
+            const requiredParkingSpaces = totalParkingRaw; 
+
+            const marketRate = SALE_PRICE_PER_SQM[land.city] || 2500;
+            const constructionCost = (maxBuildableArea + (requiredParkingSpaces * 15)) * CONSTRUCTION_COST_PER_SQM;
+            const softCosts = constructionCost * SOFT_COSTS_PERCENTAGE;
+            const totalInvestment = land.price + constructionCost + softCosts;
+            const estimatedRevenue = netSellableArea * marketRate;
+            const projectedProfit = estimatedRevenue - totalInvestment;
+            const roi = (projectedProfit / totalInvestment) * 100;
+
+            const pessimisticRate = marketRate * 0.90;
+            const optimisticRate = marketRate * 1.10;
+            const pessRevenue = netSellableArea * pessimisticRate;
+            const optRevenue = netSellableArea * optimisticRate;
+            const pessProfit = pessRevenue - totalInvestment;
+            const optProfit = optRevenue - totalInvestment;
+
+            return {
+                maxBuildableArea,
+                maxFootprint,
+                estimatedCommonArea,
+                netSellableArea,
+                requiredParkingSpaces,
+                visitorParkingSpaces,
+                disabledParkingSpaces,
+                estimatedApartments: [
+                { type: '2-Bed', count: twoBedCount, avgSize: 85 },
+                { type: '3-Bed', count: threeBedCount, avgSize: 110 }
+                ],
+                financials: {
+                landCost: land.price,
+                constructionCost,
+                softCosts,
+                totalInvestment,
+                estimatedRevenue,
+                projectedProfit,
+                roi,
+                sensitivity: {
+                    pessimistic: {
+                        roi: (pessProfit / totalInvestment) * 100,
+                        profit: pessProfit,
+                        pricePerSqm: pessimisticRate
+                    },
+                    optimistic: {
+                        roi: (optProfit / totalInvestment) * 100,
+                        profit: optProfit,
+                        pricePerSqm: optimisticRate
+                    }
+                }
+                }
+            };
+        };
+
+        // ------------------------------------------------------------------
+        // SERVICES: GEMINI
+        // ------------------------------------------------------------------
+        const apiKey = process.env.API_KEY || 'AIzaSyA9-1GlVqWqu8oTgc-HtUzbImrJRH-bd0Y'; 
+        const ai = new GoogleGenAI({ apiKey });
+
+        const getArchitecturalAnalysis = async (land, calc, userNotes = "") => {
+            if (!apiKey) {
+                console.warn("No API Key provided for Gemini");
+                return "API Key missing. Cannot generate AI report.";
+            }
+
+            const prompt = `
+                You are an expert **Senior Architect and Town Planner in Cyprus**, fully versed in **ETEK regulations** and the **Cyprus Town and Country Planning Law**.
+
+                **OBJECTIVE:**
+                Conduct a strict **Regulatory Compliance Check** and **Architectural Feasibility Analysis** for the land described below.
+                You MUST compare the provided land parameters against the official zoning regulations for **Zone ${land.zone}** in **${land.city}** (using Google Search to verify current local plan details).
+
+                **LAND PARAMETERS:**
+                - **Location:** ${land.location}, ${land.city}
+                - **Zone:** ${land.zone}
+                - **Plot Area:** ${land.areaSqm} m²
+                - **Listed Density:** ${(land.buildingDensity * 100).toFixed(0)}%
+                - **Listed Coverage:** ${(land.coverageRatio * 100).toFixed(0)}%
+                - **Listed Max Floors:** ${land.maxFloors}
+                - **Listed Max Height:** ${land.maxHeight}m
+
+                **PROPOSED PROJECT (Calculated):**
+                - **Total Gross Buildable Area:** ${calc.maxBuildableArea.toFixed(1)} m²
+                - **Footprint:** ${calc.maxFootprint.toFixed(1)} m²
+                - **Est. Common Area:** ${calc.estimatedCommonArea.toFixed(1)} m²
+                - **Est. Units:** ${calc.estimatedApartments.reduce((sum, u) => sum + u.count, 0)} units
+                - **Required Parking:** ${calc.requiredParkingSpaces} spaces
+
+                **USER NOTES:** ${userNotes}
+
+                **REQUIRED OUTPUT FORMAT:**
+
+                ### 1. 🚦 COMPLIANCE CHECK (ETEK & URBAN PLANNING)
+                *Verify if the listing details match the actual legal zone parameters for ${land.zone}.*
+                
+                | Parameter | Listed Value | Official ${land.zone} Limit (Verify) | Status |
+                | :--- | :--- | :--- | :--- |
+                | **Density** | ${(land.buildingDensity * 100).toFixed(0)}% | [Search & Fill] | [✅/⚠️/❌] |
+                | **Coverage** | ${(land.coverageRatio * 100).toFixed(0)}% | [Search & Fill] | [✅/⚠️/❌] |
+                | **Floors** | ${land.maxFloors} | [Search & Fill] | [✅/⚠️/❌] |
+                | **Height** | ${land.maxHeight}m | [Search & Fill] | [✅/⚠️/❌] |
+
+                **🔴 IDENTIFIED VIOLATIONS & RISKS:**
+                *   **Zone Appropriateness:** Is this zone strictly residential?
+                *   **Parking & Maneuvering:** Can ${calc.requiredParkingSpaces} spaces realistically fit on the Ground Floor given the coverage limit and required 3m boundary distances?
+                *   **Plot Size:** Does the plot meet the minimum area requirements for this development type?
+
+                ### 2. 🏛️ ARCHITECTURAL AMENDMENTS & SOLUTIONS
+                *   *Suggest specific amendments to resolve violations or optimize the build.*
+                *   **Volume Strategy:** (e.g., "Use pilotis to solve the parking constraint", "Recess the top floor to meet height plane regulations").
+                *   **Unit Mix:** Suggest changing the 2-bed/3-bed mix if parking is the bottleneck.
+
+                ### 3. 💶 MARKET VALIDATION (LIVE)
+                *   **Search Grounding:** Current sale price per sqm for NEW apartments in ${land.location}.
+                *   **Construction Cost Check:** Is the estimated budget realistic for 2025?
+
+                Use bolding for emphasis. Be critical and technical.
+            `;
+
+            try {
+                const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: prompt,
+                config: {
+                    tools: [{ googleSearch: {} }],
+                    temperature: 0.5,
+                }
+                });
+                
+                return response.text;
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                return "Failed to generate analysis. Please try again later.";
+            }
+        };
+
+        const findRealEstateListings = async (city = "Cyprus") => {
+            if (!apiKey) return [];
+
+            const prompt = `
+                Search for **actual, real-world land listings for sale** currently active on **Bazaraki.com**, **Spitogatos.com.cy**, or other major Cyprus real estate sites.
+                Focus on listings in: ${city === "Cyprus" ? "Nicosia, Limassol, Paphos, Larnaca" : city}.
+
+                Find at least 8 distinct listings.
+                
+                For each listing, extract:
+                1. Title (e.g., "Residential Plot in Engomi")
+                2. Exact Location/Area
+                3. City
+                4. Price (in Euros)
+                5. Area (in sq. meters)
+                6. Zone Code (e.g., Ka6, Ka8, Pa9, Eb3) - If not explicitly stated, infer the most likely zone for that specific area based on your knowledge.
+                7. Building Density (decimal, e.g., 0.9) - Infer from zone if needed.
+                8. Coverage Ratio (decimal, e.g., 0.5) - Infer from zone if needed.
+                9. Max Floors - Infer from zone.
+                10. Max Height - Infer from zone.
+                11. Description snippet.
+                12. Approximate coordinates (Latitude, Longitude) for the center of that neighborhood.
+
+                **CRITICAL:** Output ONLY a valid JSON array. The JSON must match this structure:
+                [
+                    {
+                        "id": "unique_string",
+                        "title": "string",
+                        "location": "string",
+                        "city": "Nicosia" | "Limassol" | "Larnaca" | "Paphos" | "Famagusta",
+                        "price": number,
+                        "areaSqm": number,
+                        "zone": "string",
+                        "buildingDensity": number,
+                        "coverageRatio": number,
+                        "maxFloors": number,
+                        "maxHeight": number,
+                        "description": "string",
+                        "coordinates": { "lat": number, "lng": number }
+                    }
+                ]
+            `;
+
+            try {
+                const response = await ai.models.generateContent({
+                    model: 'gemini-2.5-flash',
+                    contents: prompt,
+                    config: {
+                        tools: [{ googleSearch: {} }],
+                    }
+                });
+
+                const text = response.text;
+                if (!text) return [];
+
+                const jsonStr = text.replace(/```json/g, '').replace(/```/g, '').trim();
+                try {
+                    const listings = JSON.parse(jsonStr);
+                    return listings.map((l, index) => ({
+                        ...l,
+                        id: `live-${Date.now()}-${index}`,
+                        price: typeof l.price === 'number' ? l.price : Number(l.price) || 0,
+                        areaSqm: typeof l.areaSqm === 'number' ? l.areaSqm : Number(l.areaSqm) || 0,
+                        buildingDensity: typeof l.buildingDensity === 'number' ? l.buildingDensity : Number(l.buildingDensity) || 0.9,
+                        coverageRatio: typeof l.coverageRatio === 'number' ? l.coverageRatio : Number(l.coverageRatio) || 0.5,
+                        maxFloors: typeof l.maxFloors === 'number' ? l.maxFloors : Number(l.maxFloors) || 2,
+                        maxHeight: typeof l.maxHeight === 'number' ? l.maxHeight : Number(l.maxHeight) || 10,
+                        coordinates: l.coordinates && typeof l.coordinates.lat === 'number' ? l.coordinates : { lat: 35.1856, lng: 33.3823 },
+                        imageUrl: '' 
+                    }));
+                } catch (parseError) {
+                    console.error("Failed to parse JSON:", parseError);
+                    return [];
+                }
+            } catch (error) {
+                console.error("Failed to fetch live listings:", error);
+                return [];
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // COMPONENTS: LandCard
+        // ------------------------------------------------------------------
+        const LandCard = ({ land, onClick }) => {
+            return (
+                <div 
+                className="bg-space-900/50 backdrop-blur-md border border-slate-800 rounded-xl overflow-hidden hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(34,211,238,0.1)] transition-all duration-300 cursor-pointer group"
+                onClick={() => onClick(land)}
+                >
+                <div className="relative h-48 overflow-hidden">
+                    <img 
+                    src={land.imageUrl} 
+                    alt={land.title} 
+                    className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
+                    />
+                    <div className="absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-black/80 to-transparent"></div>
+                    <div className="absolute top-3 right-3 bg-cyan-950/80 border border-cyan-500/30 backdrop-blur-sm px-2 py-1 rounded text-xs font-bold text-cyan-300">
+                    ZONE {land.zone}
+                    </div>
+                    <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-space-950 to-transparent"></div>
+                </div>
+                
+                <div className="p-5 relative">
+                    <div className="flex justify-between items-start mb-2">
+                    <div>
+                        <h3 className="font-bold text-lg text-white brand-font line-clamp-1 group-hover:text-cyan-400 transition-colors">{land.title}</h3>
+                        <div className="flex items-center text-slate-400 text-sm mt-1">
+                        <MapPin size={14} className="mr-1 text-cyan-600" />
+                        {land.location}, {land.city}
+                        </div>
+                    </div>
+                    <div className="text-right">
+                        <div className="font-bold text-cyan-400 text-lg brand-font">€{(land.price || 0).toLocaleString()}</div>
+                        <div className="text-xs text-slate-500">€{((land.price || 0) / (land.areaSqm || 1)).toFixed(0)}/m²</div>
+                    </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-800/50">
+                    <div className="flex flex-col items-center p-2 bg-space-950/50 rounded-lg border border-slate-800/50">
+                        <Maximize size={16} className="text-cyan-600 mb-1" />
+                        <span className="text-[10px] uppercase tracking-wider text-slate-500">Area</span>
+                        <span className="font-semibold text-slate-300">{(land.areaSqm || 0).toLocaleString()} m²</span>
+                    </div>
+                    <div className="flex flex-col items-center p-2 bg-space-950/50 rounded-lg border border-slate-800/50">
+                        <Layers size={16} className="text-cyan-600 mb-1" />
+                        <span className="text-[10px] uppercase tracking-wider text-slate-500">Density</span>
+                        <span className="font-semibold text-slate-300">{(land.buildingDensity * 100).toFixed(0)}%</span>
+                    </div>
+                    <div className="flex flex-col items-center p-2 bg-space-950/50 rounded-lg border border-slate-800/50">
+                        <ArrowRight size={16} className="text-cyan-600 mb-1" />
+                        <span className="text-[10px] uppercase tracking-wider text-slate-500">Coverage</span>
+                        <span className="font-semibold text-slate-300">{(land.coverageRatio * 100).toFixed(0)}%</span>
+                    </div>
+                    </div>
+                </div>
+                </div>
+            );
+        };
+
+        // ------------------------------------------------------------------
+        // COMPONENTS: MapView
+        // ------------------------------------------------------------------
+        const MapView = ({ lands, onSelectLand, selectedLandId }) => {
+            useEffect(() => {
+                const map = L.map('map-container').setView([35.1856, 33.3823], 9);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+                    subdomains: 'abcd',
+                    maxZoom: 19
+                }).addTo(map);
+
+                const createIcon = (isSelected) => {
+                    return L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div style="
+                            background-color: ${isSelected ? '#22d3ee' : '#0f172a'};
+                            width: ${isSelected ? '16px' : '12px'};
+                            height: ${isSelected ? '16px' : '12px'};
+                            border-radius: 50%;
+                            border: 2px solid ${isSelected ? '#fff' : '#22d3ee'};
+                            box-shadow: 0 0 ${isSelected ? '15px' : '10px'} #22d3ee;
+                            transition: all 0.3s ease;
+                        "></div>`,
+                        iconSize: [20, 20],
+                        iconAnchor: [10, 10]
+                    });
+                };
+
+                const markers = [];
+                lands.forEach(land => {
+                    const isSelected = land.id === selectedLandId;
+                    const marker = L.marker([land.coordinates.lat, land.coordinates.lng], {
+                        icon: createIcon(isSelected)
+                    }).addTo(map);
+
+                    const popupContent = `
+                        <div style="font-family: 'Inter', sans-serif; color: #0f172a; min-width: 150px;">
+                        <h3 style="font-weight: 700; margin-bottom: 4px;">${land.title}</h3>
+                        <p style="font-size: 12px; margin: 0;">${land.city}</p>
+                        <p style="font-size: 12px; margin: 0; font-weight: 600;">€${(land.price || 0).toLocaleString()}</p>
+                        </div>
+                    `;
+                    marker.bindPopup(popupContent);
+                    marker.on('click', () => {
+                        onSelectLand(land);
+                    });
+                    if (isSelected) {
+                        marker.openPopup();
+                        map.setView([land.coordinates.lat, land.coordinates.lng], 14);
+                    }
+                    markers.push(marker);
+                });
+
+                return () => {
+                    map.remove();
+                };
+            }, [lands, selectedLandId, onSelectLand]);
+
+            return <div id="map-container" className="w-full h-full z-0" />;
+        };
+
+        // ------------------------------------------------------------------
+        // COMPONENTS: AnalysisView
+        // ------------------------------------------------------------------
+        const AnalysisView = ({ land, onBack }) => {
+            const [feasibility, setFeasibility] = useState(null);
+            const [activeTab, setActiveTab] = useState('technical');
+            const [aiReport, setAiReport] = useState('');
+            const [loadingAi, setLoadingAi] = useState(false);
+            const [dwgFile, setDwgFile] = useState(null);
+            
+            const [isWatchlisted, setIsWatchlisted] = useState(false);
+            const [showSellModal, setShowSellModal] = useState(false);
+            const [savedSuccess, setSavedSuccess] = useState(false);
+
+            useEffect(() => {
+                const result = calculateFeasibility(land);
+                setFeasibility(result);
+            }, [land]);
+
+            const handleGenerateAI = async () => {
+                if (!feasibility) return;
+                setLoadingAi(true);
+                setActiveTab('ai');
+                const report = await getArchitecturalAnalysis(land, feasibility);
+                setAiReport(report);
+                setLoadingAi(false);
+            };
+
+            const handleFileUpload = (e) => {
+                if (e.target.files && e.target.files[0]) {
+                setDwgFile(e.target.files[0]);
+                }
+            };
+
+            const handleSaveReport = () => {
+                if (!feasibility) return;
+                const report = {
+                    id: `${land.id}-${Date.now()}`,
+                    date: new Date().toLocaleDateString(),
+                    landTitle: land.title,
+                    landId: land.id,
+                    roi: feasibility.financials.roi
+                };
+                const existing = localStorage.getItem('savedReports');
+                const reports = existing ? JSON.parse(existing) : [];
+                reports.push(report);
+                localStorage.setItem('savedReports', JSON.stringify(reports));
+                setSavedSuccess(true);
+                setTimeout(() => setSavedSuccess(false), 3000);
+            };
+
+            const toggleWatchlist = () => {
+                setIsWatchlisted(!isWatchlisted);
+            };
+
+            if (!feasibility) return <div className="p-8 text-cyan-500">Initializing Analysis Modules...</div>;
+
+            const financialData = [
+                { name: 'Land', value: feasibility.financials.landCost },
+                { name: 'Construction', value: feasibility.financials.constructionCost },
+                { name: 'Soft Costs', value: feasibility.financials.softCosts },
+            ];
+
+            const COLORS = ['#6366f1', '#10b981', '#f59e0b'];
+
+            return (
+                <div className="h-full flex flex-col bg-space-950 text-slate-200 relative">
+                {showSellModal && (
+                    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                        <div className="bg-space-900 border border-slate-700 p-8 rounded-xl max-w-md w-full relative shadow-2xl">
+                            <button onClick={() => setShowSellModal(false)} className="absolute top-4 right-4 text-slate-500 hover:text-white"><X size={20}/></button>
+                            <h2 className="text-2xl font-bold text-white brand-font mb-2">OFF-MARKET INQUIRY</h2>
+                            <p className="text-slate-400 text-sm mb-6">Contact the broker or owner to propose a development deal.</p>
+                            
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-cyan-500 mb-1 uppercase">Asking Price Offer (€)</label>
+                                    <input type="number" defaultValue={land.price} className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white focus:border-cyan-500 outline-none" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-cyan-500 mb-1 uppercase">Your Contact Email</label>
+                                    <input type="email" placeholder="developer@example.com" className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white focus:border-cyan-500 outline-none" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-cyan-500 mb-1 uppercase">Message</label>
+                                    <textarea rows={3} className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white focus:border-cyan-500 outline-none" placeholder="I am interested in this plot for a residential project..."></textarea>
+                                </div>
+                                <button className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 rounded transition-colors flex items-center justify-center gap-2">
+                                    <Mail size={18} /> SEND INQUIRY
+                                </button>
+                                <div className="text-center text-xs text-slate-500 mt-2">
+                                    Or call directly: <span className="text-slate-300 font-mono">+357 22 000 000</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                <div className="bg-space-900/80 backdrop-blur-md border-b border-slate-800 p-6 flex justify-between items-center sticky top-0 z-10">
+                    <div>
+                    <button onClick={onBack} className="text-sm text-cyan-500 hover:text-cyan-400 mb-2 flex items-center transition-colors">
+                        <ArrowLeft size={16} className="mr-1" /> BACK TO MISSION CONTROL
+                    </button>
+                    <h1 className="text-2xl font-bold text-white brand-font tracking-wide">{land.title.toUpperCase()}</h1>
+                    <p className="text-slate-500 text-xs tracking-wider uppercase">Feasibility Analysis & Compliance Check</p>
+                    </div>
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={toggleWatchlist}
+                            className={`flex items-center gap-2 border px-4 py-2 rounded transition-all text-xs font-bold tracking-widest ${isWatchlisted ? 'bg-pink-900/30 border-pink-500 text-pink-400' : 'bg-slate-800/50 border-slate-600 text-slate-300 hover:bg-slate-700'}`}
+                        >
+                            <Heart size={16} fill={isWatchlisted ? "currentColor" : "none"} /> {isWatchlisted ? 'WATCHING' : 'WATCH'}
+                        </button>
+                        
+                        <button 
+                            onClick={() => setShowSellModal(true)}
+                            className="flex items-center gap-2 bg-emerald-900/30 border border-emerald-500/50 text-emerald-400 px-4 py-2 rounded hover:bg-emerald-900/50 transition-all text-xs font-bold tracking-widest"
+                        >
+                            <DollarSign size={16} /> MAKE OFFER
+                        </button>
+
+                        <button 
+                            onClick={handleSaveReport}
+                            className="flex items-center gap-2 bg-slate-800 border border-slate-600 text-slate-300 px-4 py-2 rounded hover:bg-slate-700 transition-all text-xs font-bold tracking-widest relative overflow-hidden"
+                        >
+                            {savedSuccess ? <CheckCircle2 size={16} className="text-green-400" /> : <Save size={16} />}
+                            {savedSuccess ? 'SAVED' : 'SAVE REPORT'}
+                        </button>
+
+                        {!aiReport && (
+                            <button 
+                            onClick={handleGenerateAI}
+                            disabled={loadingAi}
+                            className="flex items-center gap-2 bg-cyan-600/20 border border-cyan-500/50 text-cyan-400 px-6 py-2 rounded hover:bg-cyan-600/30 hover:shadow-[0_0_15px_rgba(34,211,238,0.3)] transition-all disabled:opacity-50 uppercase text-xs font-bold tracking-widest ml-4"
+                            >
+                            <ShieldCheck size={18} />
+                            {loadingAi ? 'ANALYZING...' : 'CHECK COMPLIANCE'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex-1 overflow-auto p-6 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]">
+                    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    <div className="lg:col-span-1 space-y-6">
+                        <div className="bg-space-900/50 p-5 rounded-xl border border-slate-800 backdrop-blur-sm">
+                            <h3 className="font-semibold text-cyan-400 mb-4 flex items-center gap-2 brand-font text-sm tracking-wider">
+                                <Building size={16}/> PLOT METRICS
+                            </h3>
+                            <div className="space-y-3 font-mono text-sm">
+                                <div className="flex justify-between border-b border-slate-800 pb-2">
+                                    <span className="text-slate-500">ZONE</span>
+                                    <span className="text-white">{land.zone}</span>
+                                </div>
+                                <div className="flex justify-between border-b border-slate-800 pb-2">
+                                    <span className="text-slate-500">AREA</span>
+                                    <span className="text-white">{(land.areaSqm || 0).toLocaleString()} m²</span>
+                                </div>
+                                <div className="flex justify-between border-b border-slate-800 pb-2">
+                                    <span className="text-slate-500">DENSITY</span>
+                                    <span className="text-cyan-400">{(land.buildingDensity * 100).toFixed(0)}%</span>
+                                </div>
+                                <div className="flex justify-between border-b border-slate-800 pb-2">
+                                    <span className="text-slate-500">COVERAGE</span>
+                                    <span className="text-white">{(land.coverageRatio * 100).toFixed(0)}%</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-slate-500">FLOORS</span>
+                                    <span className="text-white">{land.maxFloors}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-space-900/50 p-5 rounded-xl border border-slate-800 backdrop-blur-sm">
+                            <h3 className="font-semibold text-cyan-400 mb-4 flex items-center gap-2 brand-font text-sm tracking-wider">
+                                <Car size={16}/> PARKING BREAKDOWN
+                            </h3>
+                            <div className="space-y-3 font-mono text-sm">
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">RESIDENTS</span>
+                                    <span className="text-white">{feasibility.requiredParkingSpaces - feasibility.visitorParkingSpaces}</span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">VISITORS</span>
+                                    <span className="text-white">{feasibility.visitorParkingSpaces}</span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-slate-500">DISABLED (REQ)</span>
+                                    <span className="text-white">{feasibility.disabledParkingSpaces}</span>
+                                </div>
+                                <div className="flex justify-between text-sm pt-2 border-t border-slate-800 font-bold">
+                                    <span className="text-cyan-500">TOTAL SPOTS</span>
+                                    <span className="text-cyan-400">{feasibility.requiredParkingSpaces}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-space-900/50 p-5 rounded-xl border border-slate-800 backdrop-blur-sm">
+                            <h3 className="font-semibold text-cyan-400 mb-4 flex items-center gap-2 brand-font text-sm tracking-wider">
+                                <Upload size={16}/> CAD DATA
+                            </h3>
+                            <div className="border border-dashed border-slate-700 rounded-lg p-6 flex flex-col items-center justify-center text-center hover:bg-slate-800/30 transition-colors">
+                                <input type="file" className="hidden" id="dwg-upload" onChange={handleFileUpload} accept=".dwg,.dxf" />
+                                <label htmlFor="dwg-upload" className="cursor-pointer flex flex-col items-center">
+                                    <FileText className="text-slate-500 mb-2" size={24} />
+                                    <span className="text-xs font-medium text-cyan-600 hover:text-cyan-400">
+                                    {dwgFile ? dwgFile.name : "UPLOAD .DWG / .DXF"}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="lg:col-span-2 flex flex-col gap-6">
+                        <div className="flex gap-1 bg-space-900/50 p-1 rounded-t-xl border-b border-slate-800">
+                            <button onClick={() => setActiveTab('technical')} className={`flex-1 px-4 py-2 text-xs font-bold tracking-wider rounded transition-all ${activeTab === 'technical' ? 'bg-cyan-950/50 text-cyan-400 border border-cyan-900' : 'text-slate-500 hover:text-slate-300'}`}>TECHNICAL</button>
+                            <button onClick={() => setActiveTab('financial')} className={`flex-1 px-4 py-2 text-xs font-bold tracking-wider rounded transition-all ${activeTab === 'financial' ? 'bg-cyan-950/50 text-cyan-400 border border-cyan-900' : 'text-slate-500 hover:text-slate-300'}`}>FINANCIAL</button>
+                            <button onClick={() => setActiveTab('ai')} className={`flex-1 px-4 py-2 text-xs font-bold tracking-wider rounded transition-all ${activeTab === 'ai' ? 'bg-purple-950/50 text-purple-400 border border-purple-900' : 'text-slate-500 hover:text-slate-300'}`}>COMPLIANCE & AI</button>
+                        </div>
+
+                        <div className="bg-space-900/50 p-6 rounded-b-xl border border-slate-800 min-h-[500px] backdrop-blur-sm">
+                            {activeTab === 'technical' && (
+                                <div className="space-y-8 animate-in fade-in duration-500">
+                                    <div>
+                                        <h2 className="text-lg font-bold text-white mb-4 brand-font">BUILD POTENTIAL</h2>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="p-4 bg-emerald-950/30 rounded border border-emerald-900/50 relative overflow-hidden group">
+                                                <div className="absolute inset-0 bg-emerald-500/5 group-hover:bg-emerald-500/10 transition-colors"></div>
+                                                <div className="text-emerald-500 text-xs font-bold tracking-widest mb-1">GROSS BUILDABLE</div>
+                                                <div className="text-3xl font-mono text-emerald-400">{feasibility.maxBuildableArea.toLocaleString()} <span className="text-sm">m²</span></div>
+                                            </div>
+                                            <div className="p-4 bg-blue-950/30 rounded border border-blue-900/50 relative overflow-hidden group">
+                                                <div className="absolute inset-0 bg-blue-500/5 group-hover:bg-blue-500/10 transition-colors"></div>
+                                                <div className="text-blue-500 text-xs font-bold tracking-widest mb-1">FOOTPRINT</div>
+                                                <div className="text-3xl font-mono text-blue-400">{feasibility.maxFootprint.toLocaleString()} <span className="text-sm">m²</span></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="border border-slate-800 rounded-lg p-4 bg-slate-950/30">
+                                        <h3 className="text-sm font-bold text-slate-400 mb-4 tracking-wider flex items-center justify-between">
+                                            <span>PARKING DENSITY MAP</span>
+                                            <span className="text-[10px] text-slate-600">VISUAL REPRESENTATION</span>
+                                        </h3>
+                                        <div className="flex flex-wrap gap-2 p-2 justify-center bg-black/20 rounded border border-slate-800/50 min-h-[100px] items-center">
+                                            {Array.from({ length: feasibility.requiredParkingSpaces - feasibility.visitorParkingSpaces - feasibility.disabledParkingSpaces }).map((_, i) => (
+                                                <div key={`res-${i}`} className="group relative">
+                                                    <Car size={24} className="text-emerald-600/80 hover:text-emerald-400 transition-colors" />
+                                                </div>
+                                            ))}
+                                            {Array.from({ length: feasibility.disabledParkingSpaces }).map((_, i) => (
+                                                <div key={`dis-${i}`} className="group relative">
+                                                    <Car size={24} className="text-blue-500/80 hover:text-blue-400 transition-colors" />
+                                                    <div className="absolute -top-1 -right-1"><div className="w-2 h-2 bg-white rounded-full"></div></div>
+                                                </div>
+                                            ))}
+                                            {Array.from({ length: feasibility.visitorParkingSpaces }).map((_, i) => (
+                                                <div key={`vis-${i}`} className="group relative">
+                                                    <Car size={24} className="text-yellow-600/80 hover:text-yellow-400 transition-colors" />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <h3 className="text-sm font-bold text-slate-400 mb-4 tracking-wider">UNIT CONFIGURATION</h3>
+                                        <div className="h-48">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={feasibility.estimatedApartments}>
+                                                    <XAxis dataKey="type" stroke="#64748b" tick={{fill: '#94a3b8', fontSize: 12}} />
+                                                    <YAxis stroke="#64748b" tick={{fill: '#94a3b8', fontSize: 12}} />
+                                                    <Tooltip contentStyle={{backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc'}} cursor={{fill: 'rgba(255,255,255,0.05)'}} />
+                                                    <Bar dataKey="count" fill="#22d3ee" radius={[2, 2, 0, 0]} barSize={50} />
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'financial' && (
+                                <div className="space-y-8 animate-in fade-in duration-500">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                        <div className="h-64">
+                                            <h3 className="text-sm font-bold text-center text-slate-400 mb-4 tracking-wider">CAPITAL ALLOCATION</h3>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <PieChart>
+                                                    <Pie data={financialData} innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value" stroke="none">
+                                                        {financialData.map((entry, index) => (
+                                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                                        ))}
+                                                    </Pie>
+                                                    <Tooltip formatter={(value) => `€${(value || 0).toLocaleString()}`} contentStyle={{backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc'}} />
+                                                    <Legend />
+                                                </PieChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                        <div className="flex flex-col justify-center space-y-4">
+                                            <div className="p-4 bg-slate-800/50 rounded border border-slate-700">
+                                                <div className="text-slate-400 text-xs uppercase tracking-wider">Total Investment</div>
+                                                <div className="text-2xl font-mono text-white">€{feasibility.financials.totalInvestment.toLocaleString()}</div>
+                                            </div>
+                                            <div className="p-4 bg-emerald-950/30 rounded border border-emerald-900/50">
+                                                <div className="text-emerald-500 text-xs uppercase tracking-wider">Projected Profit</div>
+                                                <div className="text-2xl font-mono text-emerald-400">€{feasibility.financials.projectedProfit.toLocaleString()}</div>
+                                                <div className="text-sm font-bold text-emerald-600 mt-1">ROI: {feasibility.financials.roi.toFixed(1)}%</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="border-t border-slate-800 pt-6">
+                                        <h3 className="text-sm font-bold text-slate-400 mb-4 tracking-wider flex items-center gap-2">
+                                            <TrendingUp size={16} /> MARKET SENSITIVITY ANALYSIS (+/- 10%)
+                                        </h3>
+                                        <div className="grid grid-cols-3 gap-4">
+                                            <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-lg">
+                                                <div className="flex items-center gap-2 text-red-500 mb-2"><TrendingDown size={14} /><span className="text-xs font-bold uppercase">Pessimistic</span></div>
+                                                <div className="text-2xl font-mono text-red-200">{feasibility.financials.sensitivity.pessimistic.roi.toFixed(1)}%</div>
+                                                <div className="text-xs text-red-400/70 mt-1">ROI @ €{feasibility.financials.sensitivity.pessimistic.pricePerSqm.toFixed(0)}/m²</div>
+                                            </div>
+                                            <div className="bg-slate-800/50 border border-slate-600 p-4 rounded-lg relative">
+                                                <div className="absolute top-0 right-0 bg-slate-700 text-[10px] px-2 py-0.5 text-white rounded-bl">CURRENT</div>
+                                                <div className="flex items-center gap-2 text-slate-300 mb-2"><Building size={14} /><span className="text-xs font-bold uppercase">Base Case</span></div>
+                                                <div className="text-2xl font-mono text-white">{feasibility.financials.roi.toFixed(1)}%</div>
+                                                <div className="text-xs text-slate-400 mt-1">ROI @ Market Rate</div>
+                                            </div>
+                                            <div className="bg-emerald-950/20 border border-emerald-900/50 p-4 rounded-lg">
+                                                <div className="flex items-center gap-2 text-emerald-500 mb-2"><TrendingUp size={14} /><span className="text-xs font-bold uppercase">Optimistic</span></div>
+                                                <div className="text-2xl font-mono text-emerald-200">{feasibility.financials.sensitivity.optimistic.roi.toFixed(1)}%</div>
+                                                <div className="text-xs text-emerald-400/70 mt-1">ROI @ €{feasibility.financials.sensitivity.optimistic.pricePerSqm.toFixed(0)}/m²</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'ai' && (
+                                <div className="animate-in fade-in duration-500">
+                                    {loadingAi ? (
+                                        <div className="flex flex-col items-center justify-center h-64 text-slate-500">
+                                            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-cyan-500 mb-4 shadow-[0_0_15px_rgba(34,211,238,0.5)]"></div>
+                                            <p className="text-cyan-500 animate-pulse font-mono text-sm">CROSS-REFERENCING ETEK REGULATIONS...</p>
+                                        </div>
+                                    ) : aiReport ? (
+                                        <div className="prose prose-invert prose-sm max-w-none">
+                                            <div className="flex items-center gap-2 mb-4 text-emerald-400 text-xs uppercase tracking-widest border-b border-slate-800 pb-2">
+                                            <Globe size={14} /> Report Generated with Live Grounding
+                                            </div>
+                                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                                                    h1: ({node, ...props}) => <h2 className="text-xl font-bold text-cyan-400 mt-6 mb-3 brand-font border-l-4 border-cyan-500 pl-3" {...props} />,
+                                                    h2: ({node, ...props}) => <h3 className="text-lg font-bold text-white mt-5 mb-2 brand-font" {...props} />,
+                                                    h3: ({node, ...props}) => <h4 className="text-md font-semibold text-slate-300 mt-4 mb-1" {...props} />,
+                                                    ul: ({node, ...props}) => <ul className="list-disc pl-5 space-y-2 mb-4 text-slate-400" {...props} />,
+                                                    li: ({node, ...props}) => <li className="marker:text-cyan-500" {...props} />,
+                                                    p: ({node, ...props}) => <p className="text-slate-400 mb-3 leading-relaxed" {...props} />,
+                                                    strong: ({node, ...props}) => <strong className="font-semibold text-cyan-100" {...props} />,
+                                                    a: ({node, ...props}) => <a className="text-cyan-500 hover:underline" target="_blank" {...props} />,
+                                                    table: ({node, ...props}) => <div className="overflow-x-auto my-4"><table className="min-w-full text-left border border-slate-700" {...props} /></div>,
+                                                    thead: ({node, ...props}) => <thead className="bg-slate-800 text-cyan-400 uppercase text-xs" {...props} />,
+                                                    th: ({node, ...props}) => <th className="px-4 py-2 border-b border-slate-700 font-bold" {...props} />,
+                                                    td: ({node, ...props}) => <td className="px-4 py-2 border-b border-slate-800 text-slate-300 text-xs font-mono" {...props} />,
+                                            }}>
+                                                {aiReport}
+                                            </ReactMarkdown>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center h-64 text-slate-600">
+                                            <Bot size={48} className="mb-4 opacity-30" />
+                                            <p className="text-sm font-mono text-center">INITIATE COMPLIANCE CHECK TO VERIFY<br/>ZONE PARAMETERS, DENSITY & COVERAGE LIMITS</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    </div>
+                </div>
+                </div>
+            );
+        };
+
+        // ------------------------------------------------------------------
+        // APP
+        // ------------------------------------------------------------------
+        const INITIAL_LANDS = [
+            {
+                id: '1',
+                title: 'PRIME RESIDENTIAL PLOT - ENGOMI',
+                location: 'Engomi, Nicosia',
+                city: 'Nicosia',
+                price: 350000,
+                areaSqm: 580,
+                zone: 'Ka6',
+                buildingDensity: 0.90,
+                coverageRatio: 0.50,
+                maxFloors: 2,
+                maxHeight: 10,
+                imageUrl: getPlaceholderImage('Nicosia'),
+                description: 'Corner plot near University of Nicosia.',
+                coordinates: { lat: 35.1561, lng: 33.3178 } 
+            },
+            {
+                id: '2',
+                title: 'HIGH DENSITY - LIMASSOL MARINA AREA',
+                location: 'Agia Zoni, Limassol',
+                city: 'Limassol',
+                price: 1200000,
+                areaSqm: 850,
+                zone: 'Pa9',
+                buildingDensity: 1.20,
+                coverageRatio: 0.70,
+                maxFloors: 4,
+                maxHeight: 13.5,
+                imageUrl: getPlaceholderImage('Limassol'),
+                description: 'Walking distance to the Marina, high investment potential.',
+                coordinates: { lat: 34.6814, lng: 33.0441 } 
+            },
+            {
+                id: '3',
+                title: 'SEAVIEW VILLA FIELD - PEYIA',
+                location: 'Peyia, Paphos',
+                city: 'Paphos',
+                price: 180000,
+                areaSqm: 2200,
+                zone: 'Ka8',
+                buildingDensity: 0.60,
+                coverageRatio: 0.35,
+                maxFloors: 2,
+                maxHeight: 8.3,
+                imageUrl: getPlaceholderImage('Paphos'),
+                description: 'Unobstructed sea views, ideal for luxury development.',
+                coordinates: { lat: 34.8762, lng: 32.3687 }
+            }
+        ];
+
+        const App = () => {
+            const [lands, setLands] = useState(INITIAL_LANDS);
+            const [selectedLand, setSelectedLand] = useState(null);
+            const [showMap, setShowMap] = useState(false);
+            const [introFinished, setIntroFinished] = useState(false);
+            const [audioPlaying, setAudioPlaying] = useState(false);
+            const [isLiveConnected, setIsLiveConnected] = useState(false);
+            const [isConnecting, setIsConnecting] = useState(false);
+            const [savedReports, setSavedReports] = useState([]);
+            const [showSavedReports, setShowSavedReports] = useState(false);
+            const audioRef = useRef(null);
+
+            useEffect(() => {
+                const saved = localStorage.getItem('savedReports');
+                if (saved) setSavedReports(JSON.parse(saved));
+            }, [selectedLand]);
+
+            const startExperience = () => {
+                setIntroFinished(true);
+                if (audioRef.current) {
+                audioRef.current.volume = 0.3;
+                audioRef.current.play().then(() => setAudioPlaying(true)).catch(e => console.log("Autoplay prevented", e));
+                }
+            };
+
+            const toggleAudio = () => {
+                if (audioRef.current) {
+                if (audioPlaying) audioRef.current.pause();
+                else audioRef.current.play();
+                setAudioPlaying(!audioPlaying);
+                }
+            };
+
+            const handleConnectToLiveMarket = async () => {
+                setIsConnecting(true);
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                const liveListings = await findRealEstateListings("Cyprus");
+                if (liveListings && liveListings.length > 0) {
+                    const landsWithImages = liveListings.map(l => ({
+                        ...l,
+                        imageUrl: getPlaceholderImage(l.city)
+                    }));
+                    setLands(landsWithImages);
+                    setIsLiveConnected(true);
+                } else {
+                    alert("Uplink failed. Market data unavailable. Reverting to cached data.");
+                }
+                setIsConnecting(false);
+            };
+
+            const loadSavedReport = (report) => {
+                const land = lands.find(l => l.id === report.landId);
+                if (land) {
+                    setSelectedLand(land);
+                    setShowSavedReports(false);
+                } else {
+                    alert("Original listing data no longer available in current session.");
+                }
+            }
+
+            if (!introFinished) {
+                return (
+                <div className="h-screen w-screen bg-black flex flex-col items-center justify-center text-center p-4 relative overflow-hidden">
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-[#000000] to-[#000000] z-0"></div>
+                    <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 z-0"></div>
+                    
+                    <div className="z-10 animate-in fade-in zoom-in duration-1000 space-y-6">
+                    <div className="text-cyan-500 font-mono text-xs tracking-[0.5em] mb-4">CYPRUS LAND INTELLIGENCE</div>
+                    <h1 className="text-6xl md:text-8xl font-bold text-white font-display tracking-tighter mb-4">
+                        LAND<span className="text-cyan-500">ARCH</span>
+                    </h1>
+                    <p className="text-slate-400 max-w-md mx-auto text-sm leading-relaxed mb-8">
+                        Advanced architectural feasibility analysis powered by Gemini AI and Real-time Market Grounding.
+                    </p>
+                    
+                    <button 
+                        onClick={startExperience}
+                        className="group relative px-8 py-4 bg-transparent overflow-hidden rounded-none border border-cyan-500/50 hover:border-cyan-400 transition-all"
+                    >
+                        <div className="absolute inset-0 w-0 bg-cyan-500 transition-all duration-[250ms] ease-out group-hover:w-full opacity-10"></div>
+                        <span className="relative text-cyan-400 group-hover:text-white font-mono tracking-widest text-sm flex items-center gap-2">
+                        ENTER PLATFORM <ArrowRightIcon />
+                        </span>
+                    </button>
+                    </div>
+                    <audio ref={audioRef} loop src="https://cdn.pixabay.com/download/audio/2022/03/24/audio_1975e5c704.mp3?filename=space-atmosphere-1975e5c704.mp3" />
+                </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-black text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
+                <nav className="bg-black/50 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex justify-between h-16">
+                        <div className="flex items-center cursor-pointer" onClick={() => setSelectedLand(null)}>
+                        <span className="font-bold text-2xl tracking-tighter text-white font-display">
+                            LAND<span className="text-cyan-500">ARCH</span>
+                        </span>
+                        </div>
+                        <div className="flex items-center space-x-4">
+                        <button onClick={() => setShowSavedReports(!showSavedReports)} className={`text-slate-500 hover:text-cyan-400 transition-colors relative ${showSavedReports ? 'text-cyan-400' : ''}`} title="Saved Reports">
+                            <FileClock size={18} />
+                            {savedReports.length > 0 && <span className="absolute -top-2 -right-2 w-3 h-3 bg-cyan-500 rounded-full animate-pulse"></span>}
+                        </button>
+                        <button onClick={toggleAudio} className="text-slate-500 hover:text-cyan-400 transition-colors">
+                            {audioPlaying ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                        </button>
+                        <div className="h-4 w-[1px] bg-slate-800"></div>
+                        <span className="text-xs font-mono flex items-center gap-2">
+                            {isLiveConnected ? <span className="text-emerald-500 flex items-center gap-1"><Radio size={12} className="animate-pulse"/> LIVE UPLINK ACTIVE</span> : <span className="text-slate-500">OFFLINE MODE</span>}
+                        </span>
+                        </div>
+                    </div>
+                    </div>
+                </nav>
+
+                <main className="h-[calc(100vh-64px)] overflow-hidden relative flex">
+                    {showSavedReports && (
+                        <div className="absolute top-0 right-0 h-full w-80 bg-space-900 border-l border-slate-700 z-40 p-6 overflow-y-auto animate-in slide-in-from-right duration-300 shadow-2xl">
+                            <h2 className="text-lg font-bold text-white mb-6 brand-font flex items-center gap-2"><Bookmark size={18} className="text-cyan-500"/> SAVED REPORTS</h2>
+                            {savedReports.length === 0 ? <div className="text-slate-500 text-sm italic">No saved reports yet.</div> : (
+                                <div className="space-y-4">
+                                    {savedReports.map(report => (
+                                        <div key={report.id} onClick={() => loadSavedReport(report)} className="bg-slate-800/50 hover:bg-slate-800 border border-slate-700 hover:border-cyan-500/50 p-4 rounded cursor-pointer transition-all group">
+                                            <div className="text-xs text-slate-500 mb-1">{report.date}</div>
+                                            <div className="font-bold text-white group-hover:text-cyan-400 transition-colors">{report.landTitle}</div>
+                                            <div className="text-xs font-mono text-emerald-400 mt-2">ROI: {report.roi.toFixed(1)}%</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {selectedLand ? (
+                    <div className="w-full h-full">
+                        <AnalysisView land={selectedLand} onBack={() => setSelectedLand(null)} />
+                    </div>
+                    ) : (
+                    <div className="h-full flex flex-col md:flex-row w-full">
+                        <div className={`flex-1 overflow-y-auto p-6 transition-all duration-500 ${showMap ? 'md:w-1/3' : 'md:w-full'}`}>
+                            <div className="max-w-7xl mx-auto">
+                                <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+                                    <div>
+                                        <h1 className="text-3xl font-bold text-white brand-font">AVAILABLE SECTORS</h1>
+                                        <p className="text-slate-500 mt-2 text-sm font-mono">
+                                            {isLiveConnected ? `Identified ${lands.length} live signals from Bazaraki & local exchanges.` : "Displaying cached tactical simulations. Connect for live data."}
+                                        </p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button onClick={handleConnectToLiveMarket} disabled={isConnecting || isLiveConnected} className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium border transition-all ${isLiveConnected ? 'bg-emerald-950/30 text-emerald-400 border-emerald-900 cursor-default' : 'bg-indigo-600 hover:bg-indigo-500 text-white border-transparent'}`}>
+                                            {isConnecting ? <><Loader2 size={16} className="animate-spin"/> ESTABLISHING LINK...</> : isLiveConnected ? <><Database size={16} /> DATA STREAM ACTIVE</> : <><Satellite size={16} /> CONNECT LIVE MARKET</>}
+                                        </button>
+                                        <button onClick={() => setShowMap(!showMap)} className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium border transition-all ${showMap ? 'bg-cyan-950/50 text-cyan-400 border-cyan-800' : 'bg-black border-slate-700 text-slate-300 hover:border-cyan-500'}`}>
+                                            {showMap ? <LayoutGrid size={16} /> : <Map size={16} />} 
+                                            {showMap ? 'GRID' : 'SAT-MAP'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className={`grid grid-cols-1 gap-6 ${showMap ? 'grid-cols-1' : 'md:grid-cols-2 lg:grid-cols-3'}`}>
+                                    {lands.map((land) => (
+                                    <LandCard key={land.id} land={land} onClick={setSelectedLand} />
+                                    ))}
+                                    {lands.length === 0 && <div className="col-span-full text-center py-20 text-slate-500 font-mono">NO SIGNAL FOUND. RETRY CONNECTION.</div>}
+                                </div>
+                            </div>
+                        </div>
+
+                        {showMap && (
+                            <div className="md:w-2/3 h-full border-l border-slate-800 relative animate-in slide-in-from-right duration-500">
+                                <MapView lands={lands} onSelectLand={setSelectedLand} />
+                                <div className="absolute top-4 left-4 bg-black/80 backdrop-blur text-xs text-cyan-500 px-3 py-1 rounded border border-cyan-900 font-mono pointer-events-none">
+                                    LIVE FEED: CYPRUS_SAT_01 {isLiveConnected && " // BAZARAKI_LINK_OK"}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    )}
+                </main>
+                </div>
+            );
+        };
+        
+        const ArrowRightIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        )
+
+        // ------------------------------------------------------------------
+        // ROOT
+        // ------------------------------------------------------------------
+        const rootElement = document.getElementById('root');
+        if (!rootElement) {
+            throw new Error("Could not find root element to mount to");
+        }
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(<App />);
+
+    </script>
+  </body>
+</html>
